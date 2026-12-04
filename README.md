@@ -45,7 +45,6 @@ Implemented and manually verified:
 - Marking the outbox event as published.
 
 Still to verify:
-- Retry and recovery when Artemis is unavailable.
 - Integration with the notification application.
 - Email delivery through the external service.
 
@@ -139,3 +138,18 @@ outbox sender implementation.
 ## AI assistance
 
 AI for understanding of the concept of the project and error hanlding
+
+## Event delivery recovery test
+
+Tested on 4 December 2026.
+
+1. Temporarily configured an incorrect Artemis producer password.
+2. Created reservation ID 3 successfully.
+3. Confirmed that its event remained in MariaDB with published = 0.
+4. Observed repeated delivery warnings in the application logs.
+5. Restored the correct password and restarted the application.
+6. Confirmed that the existing event changed to published = 1
+   without submitting the reservation again.
+
+This demonstrates that pending events survive an application
+restart and are retried after the connection is restored.

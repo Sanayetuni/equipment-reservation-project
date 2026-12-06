@@ -16,13 +16,25 @@ Selected architecture: Event driven
 
 ```mermaid
 flowchart TD
-    U["API client"] --> R["Reservation application"]
+    U["API client"] --> R["Reservation application :8082"]
     R --> D["Remote MariaDB: reservations and outbox"]
     D --> S["Scheduled event sender"]
-    S --> Q["Apache Artemis queue"]
-    Q --> N["Notification application"]
-    N --> E["External email service"]
+    S --> Q["Apache Artemis queue<br/>queue.san_sachini.reservations"]
+    Q --> N["Notification application :8083"]
+    N --> ND["Remote MariaDB: email_notification"]
+    N --> E["External email service (SMTP, Mailtrap)"]
 ```
+
+## Repository layout
+
+| Folder | Application |
+|---|---|
+| `/` (root) | Reservation application (San) |
+| `notification-service/` | Notification application (Sachini), see [notification-service/README.md](notification-service/README.md) |
+
+The two applications are built and run separately and communicate
+only through the ReservationCreated event on the Artemis queue.
+Each has its own database.
 
 The reservation application saves a reservation and its event
 in one MariaDB transaction.
@@ -31,8 +43,9 @@ A scheduled sender checks for pending events every five seconds
 and publishes them to Artemis. Failed events remain pending
 for retry.
 
-The notification application receives events independently
-and sends confirmation emails.
+The notification application receives events independently,
+stores them in its own database, and sends confirmation emails.
+It ignores duplicate eventIds and retries failed emails.
 
 ## Current status
 
@@ -44,9 +57,17 @@ Implemented and manually verified:
 - Publishing a JSON event to a durable Artemis queue.
 - Marking the outbox event as published.
 
+Notification application (automated tests with embedded broker,
+in-memory database and fake SMTP server):
+- Consuming ReservationCreated JSON events from the queue.
+- Sending a confirmation email for each event.
+- Ignoring duplicate eventId values.
+- Retrying failed emails and marking them FAILED after 5 attempts.
+- Skipping broken messages without blocking the queue.
+
 Still to verify:
-- Integration with the notification application.
-- Email delivery through the external service.
+- Both applications together with the course Artemis and MariaDB.
+- Email delivery through Mailtrap.
 
 ## Requirements
 
@@ -71,6 +92,19 @@ On Windows, run from the folder containing pom.xml:
 ```
 
 The reservation application uses http://localhost:8082.
+
+## Run the notification application
+
+See [notification-service/README.md](notification-service/README.md)
+for database, email service and environment variable setup. Then:
+
+```powershell
+cd notification-service
+.\mvnw.cmd spring-boot:run
+```
+
+The notification application uses http://localhost:8083.
+`GET /api/notifications` shows received events and email status.
 
 ## API endpoints
 
